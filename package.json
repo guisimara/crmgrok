@@ -1,0 +1,12 @@
+{
+  "name": "prospequiao-crm",
+  "version": "1.0.0",
+  "description": "Sistema local de prospecção de empresas e CRM para agência de marketing (ProspeQUIÃO)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

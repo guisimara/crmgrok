@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ProspeQUIÃO — Prospecção Local & CRM</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">PQ</div>
+        <div>
+          <div class="brand-title">ProspeQUIÃO</div>
+          <div class="brand-sub">Prospecção & CRM Local</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-tab="search">
+          <span class="nav-icon">🔍</span>
+          <span>Buscar Empresas</span>
+        </button>
+        <button class="nav-item" data-tab="review">
+          <span class="nav-icon">✅</span>
+          <span>Fila de Revisão</span>
+          <span class="nav-badge" id="badge-review">0</span>
+        </button>
+        <button class="nav-item" data-tab="crm">
+          <span class="nav-icon">📊</span>
+          <span>CRM (Funil)</span>
+          <span class="nav-badge" id="badge-crm">0</span>
+        </button>
+        <button class="nav-item" data-tab="settings">
+          <span class="nav-icon">⚙️</span>
+          <span>Configurações</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-stats">
+        <div class="stat-mini">
+          <span class="stat-mini-label">Follow-ups hoje/atrasados</span>
+          <strong class="stat-mini-val" id="stat-followups">0</strong>
+        </div>
+        <div class="stat-mini">
+          <span class="stat-mini-label">Valor no funil</span>
+          <strong class="stat-mini-val" id="stat-pipeline">R$ 0</strong>
+        </div>
+        <div class="stat-mini">
+          <span class="stat-mini-label">Fonte ativa</span>
+          <span class="stat-mini-pill" id="stat-source-pill">OpenStreetMap</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <div id="toast-container" class="toast-container"></div>
+
+      <!-- ABA 1: BUSCAR EMPRESAS -->
+      <section id="tab-search" class="tab-panel active">
+        <header class="page-header">
+          <div>
+            <h1>Buscar Empresas</h1>
+            <p class="subtitle">Encontre negócios locais por região ou região + nicho e identifique oportunidades de Otimização GMN (R$ 350), Site e Biosite.</p>
+          </div>
+          <button class="btn btn-secondary" id="btn-open-manual">+ Cadastrar empresa manual</button>
+        </header>
+
+        <div class="card search-card">
+          <form id="search-form" class="search-grid">
+            <div class="field">
+              <label for="search-region">Região (cidade, bairro ou estado) *</label>
+              <input id="search-region" type="text" placeholder="Ex.: São José dos Campos, SP" required />
+            </div>
+            <div class="field">
+              <label for="search-niche">Nicho (opcional — deixe vazio para buscar geral)</label>
+              <input id="search-niche" type="text" list="niche-suggestions" placeholder="Ex.: dentista, restaurante, barbearia..." />
+              <datalist id="niche-suggestions">
+                <option value="dentista"></option>
+                <option value="restaurante"></option>
+                <option value="barbearia"></option>
+                <option value="estética"></option>
+                <option value="academia"></option>
+                <option value="pet shop"></option>
+                <option value="advocacia"></option>
+                <option value="oficina mecânica"></option>
+                <option value="cafeteria"></option>
+                <option value="clínica médica"></option>
+                <option value="imobiliária"></option>
+                <option value="pizzaria"></option>
+              </datalist>
+            </div>
+            <div class="field field-sm">
+              <label for="search-radius">Raio</label>
+              <select id="search-radius">
+                <option value="2">2 km</option>
+                <option value="5" selected>5 km</option>
+                <option value="10">10 km</option>
+                <option value="15">15 km</option>
+              </select>
+            </div>
+            <div class="field field-md">
+              <label for="search-source">Fonte de dados</label>
+              <select id="search-source">
+                <option value="openstreetmap">OpenStreetMap (Gratuito)</option>
+                <option value="google_places">Google Places API (Chave própria)</option>
+              </select>
+            </div>
+            <div class="field field-btn">
+              <button type="submit" class="btn btn-primary" id="btn-search-submit">Buscar empresas</button>
+            </div>
+          </form>
+
+          <div class="quick-niches">
+            <span class="quick-label">Nichos rápidos:</span>
+            <button type="button" class="chip-btn" data-niche="">Todos na região</button>
+            <button type="button" class="chip-btn" data-niche="dentista">Dentistas</button>
+            <button type="button" class="chip-btn" data-niche="restaurante">Restaurantes</button>
+            <button type="button" class="chip-btn" data-niche="barbearia">Barbearias / Salões</button>
+            <button type="button" class="chip-btn" data-niche="estética">Estética</button>
+            <button type="button" class="chip-btn" data-niche="academia">Academias</button>
+            <button type="button" class="chip-btn" data-niche="pet shop">Pet Shops</button>
+            <button type="button" class="chip-btn" data-niche="oficina">Oficinas</button>
+            <button type="button" class="chip-btn" data-niche="cafeteria">Cafeterias</button>
+          </div>
+        </div>
+
+        <div id="search-results-section" class="hidden">
+          <div class="toolbar card">
+            <div class="toolbar-left">
+              <strong id="search-meta-title">0 empresas encontradas</strong>
+              <span class="muted" id="search-meta-source"></span>
+            </div>
+            <div class="toolbar-filters">
+              <select id="sf-website">
+                <option value="all">Site: Todos</option>
+                <option value="none">Sem site</option>
+                <option value="social_or_linktree">Só Linktree / Rede social</option>
+                <option value="website">Com site próprio</option>
+              </select>
+              <select id="sf-gmn">
+                <option value="all">GMN: Todos os sinais</option>
+                <option value="no_hours">Sem horário cadastrado</option>
+                <option value="no_desc">Sem descrição</option>
+                <option value="high_score">Alta oportunidade (score ≥ 50)</option>
+              </select>
+              <input id="sf-text" type="text" placeholder="Filtrar por nome ou endereço..." />
+              <button class="btn btn-primary btn-sm" id="btn-import-filtered">Enviar filtrados p/ Revisão</button>
+            </div>
+          </div>
+
+          <div id="search-results-list" class="results-grid"></div>
+        </div>
+
+        <div id="search-empty-state" class="card empty-state">
+          <div class="empty-icon">🗺️</div>
+          <h3>Pronto para garimpar novas oportunidades</h3>
+          <p>Digite uma região (ex.: <strong>São José dos Campos, SP</strong>) e opcionalmente um nicho para listar empresas reais. Você pode filtrar quem está sem site ou com sinais fracos no Google Meu Negócio e enviar para a Fila de Revisão.</p>
+          <div id="recent-searches" class="recent-searches"></div>
+        </div>
+      </section>
+
+      <!-- ABA 2: FILA DE REVISÃO -->
+      <section id="tab-review" class="tab-panel">
+        <header class="page-header">
+          <div>
+            <h1>Fila de Revisão</h1>
+            <p class="subtitle">Qualifique os sinais do Google Meu Negócio e Instagram. Ao aprovar, o prospect entra na <strong>Etapa 1 (Primeiro contato)</strong> do CRM.</p>
+          </div>
+          <div class="segmented">
+            <button class="seg-btn active" data-review-mode="review">Aguardando (<span id="count-pending-review">0</span>)</button>
+            <button class="seg-btn" data-review-mode="rejected">Rejeitados (<span id="count-rejected">0</span>)</button>
+          </div>
+        </header>
+
+        <div class="info-banner">
+          <span>ℹ️</span>
+          <div>
+            <strong>Sobre Instagram (Bio fraca e consistência):</strong> o Instagram não permite checagem automática confiável sem login. Use o botão <em>Buscar no Instagram</em> em cada card e marque os dois campos em 1 clique — os filtros abaixo funcionam em tempo real.
+          </div>
+        </div>
+
+        <div class="card filter-bar">
+          <select id="rf-website">
+            <option value="all">Site: Todos</option>
+            <option value="none">Sem site</option>
+            <option value="social_or_linktree">Só Linktree / Rede social</option>
+            <option value="website">Com site próprio</option>
+          </select>
+          <select id="rf-weak-bio">
+            <option value="all">Bio do Instagram: Todas</option>
+            <option value="yes">Bio fraca</option>
+            <option value="no">Bio boa</option>
+            <option value="unknown">Não verificado</option>
+          </select>
+          <select id="rf-ig-active">
+            <option value="all">Atividade no Instagram: Todas</option>
+            <option value="no">Não ativo com consistência</option>
+            <option value="yes">Ativo com consistência</option>
+            <option value="unknown">Não verificado</option>
+          </select>
+          <input id="rf-text" type="text" placeholder="Buscar por nome, categoria ou bairro..." />
+        </div>
+
+        <div id="review-list" class="review-list"></div>
+      </section>
+
+      <!-- ABA 3: CRM (FUNIL) -->
+      <section id="tab-crm" class="tab-panel">
+        <header class="page-header">
+          <div>
+            <h1>CRM — Funil de Vendas</h1>
+            <p class="subtitle">Arraste os cards entre etapas ou clique em <strong>Avançar →</strong>. Você pode renomear, reordenar ou criar novas etapas em Configurações.</p>
+          </div>
+          <div class="header-actions">
+            <div class="segmented">
+              <button class="seg-btn active" data-crm-view="kanban">Kanban</button>
+              <button class="seg-btn" data-crm-view="list">Lista</button>
+            </div>
+            <button class="btn btn-primary" id="btn-new-crm-lead">+ Novo lead</button>
+          </div>
+        </header>
+
+        <div class="card filter-bar">
+          <select id="cf-offer">
+            <option value="all">Oferta: Todas</option>
+            <option value="gmn_350">Otimização GMN (R$ 350)</option>
+            <option value="site">Site Completo</option>
+            <option value="biosite">Biosite Instagram</option>
+          </select>
+          <select id="cf-followup">
+            <option value="all">Follow-up: Todos</option>
+            <option value="due">Atrasados ou hoje</option>
+            <option value="scheduled">Com data agendada</option>
+            <option value="none">Sem follow-up agendado</option>
+          </select>
+          <select id="cf-website">
+            <option value="all">Site: Todos</option>
+            <option value="none">Sem site</option>
+            <option value="social_or_linktree">Só Linktree / Social</option>
+            <option value="website">Com site</option>
+          </select>
+          <input id="cf-text" type="text" placeholder="Buscar empresa, nicho ou nota..." />
+        </div>
+
+        <div id="crm-kanban-view" class="kanban-board"></div>
+        <div id="crm-list-view" class="card table-wrap hidden"></div>
+      </section>
+
+      <!-- ABA 4: CONFIGURAÇÕES -->
+      <section id="tab-settings" class="tab-panel">
+        <header class="page-header">
+          <div>
+            <h1>Configurações & Etapas do CRM</h1>
+            <p class="subtitle">Personalize as etapas do funil, configure a chave opcional da Google Places API e faça backup dos seus dados locais.</p>
+          </div>
+        </header>
+
+        <div class="settings-grid">
+          <div class="card">
+            <h2>Etapas do Funil (CRM)</h2>
+            <p class="muted mb-12">A primeira etapa da lista é sempre o destino automático quando você aprova um prospect na Fila de Revisão.</p>
+            <div id="stages-manager" class="stages-manager"></div>
+
+            <form id="add-stage-form" class="inline-form mt-16">
+              <input id="new-stage-name" type="text" placeholder="Nome da nova etapa (ex.: Diagnóstico enviado)" required />
+              <input id="new-stage-color" type="color" value="#0ea5e9" title="Cor da etapa" />
+              <button type="submit" class="btn btn-primary btn-sm">+ Adicionar etapa</button>
+            </form>
+          </div>
+
+          <div class="settings-col">
+            <div class="card">
+              <h2>Fontes de Dados</h2>
+              <div class="source-box active-source">
+                <div>
+                  <strong>OpenStreetMap (Overpass + Nominatim)</strong>
+                  <p class="muted">Gratuito e ativo por padrão. Não exige chave de API. Retorna empresas reais com nome, categoria, endereço, telefone, horários, descrição e site/Instagram quando cadastrados.</p>
+                </div>
+                <span class="badge badge-green">Ativo</span>
+              </div>
+
+              <form id="settings-form" class="mt-16">
+                <div class="field">
+                  <label for="set-gplaces-key">Chave da Google Places API (New) — Opcional</label>
+                  <input id="set-gplaces-key" type="password" placeholder="Cole sua API Key do Google Cloud (AIza...)" />
+                  <small class="muted" id="gplaces-status-hint">Nenhuma chave configurada. Com ela, a busca puxa automaticamente nota, nº de avaliações, fotos, horários, descrição e link direto do Google Maps.</small>
+                </div>
+                <div class="grid-2 mt-12">
+                  <div class="field">
+                    <label for="set-default-region">Região padrão</label>
+                    <input id="set-default-region" type="text" />
+                  </div>
+                  <div class="field">
+                    <label for="set-default-radius">Raio padrão (km)</label>
+                    <select id="set-default-radius">
+                      <option value="2">2 km</option>
+                      <option value="5">5 km</option>
+                      <option value="10">10 km</option>
+                      <option value="15">15 km</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="row-actions mt-16">
+                  <button type="submit" class="btn btn-primary">Salvar configurações</button>
+                  <button type="button" class="btn btn-secondary" id="btn-clear-gkey">Remover chave Google</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card">
+              <h2>Backup & Exportação</h2>
+              <p class="muted mb-12">Todos os dados ficam salvos localmente em <code>data/crm-db.json</code> dentro da pasta do sistema.</p>
+              <div class="row-actions">
+                <a href="/api/export/csv" class="btn btn-secondary" download>Baixar CSV (Excel / Numbers)</a>
+                <a href="/api/export/json" class="btn btn-secondary" download>Baixar Backup JSON</a>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>Automação WhatsApp (Próxima fase)</h2>
+              <p class="muted">Conforme combinado, a conexão do WhatsApp via QR Code (somente leitura para avançar etapas automaticamente) não está ativa nesta versão e será adicionada na próxima etapa, depois de validarmos o fluxo de prospecção e CRM.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: DETALHE DO PROSPECT -->
+  <div id="prospect-modal" class="modal-backdrop hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title-row">
+            <h2 id="pm-name">Empresa</h2>
+            <span class="score-pill" id="pm-score">Score 0</span>
+          </div>
+          <div class="muted" id="pm-subtitle"></div>
+        </div>
+        <button class="icon-btn" id="pm-close" title="Fechar">✕</button>
+      </div>
+
+      <div class="modal-body modal-2col">
+        <div class="modal-col">
+          <div class="quick-links-row" id="pm-links"></div>
+
+          <div class="section-box">
+            <h3>Funil & Oferta</h3>
+            <div class="grid-2">
+              <div class="field">
+                <label for="pm-stage">Etapa no CRM</label>
+                <select id="pm-stage"></select>
+              </div>
+              <div class="field">
+                <label for="pm-followup">Próximo follow-up</label>
+                <input id="pm-followup" type="date" />
+              </div>
+            </div>
+            <div class="field mt-10">
+              <label>Ofertas compatíveis</label>
+              <div class="offer-checks" id="pm-offers">
+                <label class="check-chip"><input type="checkbox" value="gmn_350" /> Otimização GMN (R$ 350)</label>
+                <label class="check-chip"><input type="checkbox" value="site" /> Site Completo</label>
+                <label class="check-chip"><input type="checkbox" value="biosite" /> Biosite Instagram</label>
+              </div>
+            </div>
+            <div class="field mt-10">
+              <label for="pm-value">Valor estimado (R$)</label>
+              <input id="pm-value" type="number" min="0" step="50" />
+            </div>
+          </div>
+
+          <div class="section-box">
+            <h3>Contato & Site</h3>
+            <div class="grid-2">
+              <div class="field">
+                <label for="pm-phone">Telefone / WhatsApp</label>
+                <input id="pm-phone" type="text" placeholder="(12) 99999-9999" />
+              </div>
+              <div class="field">
+                <label for="pm-email">E-mail</label>
+                <input id="pm-email" type="email" placeholder="contato@empresa.com.br" />
+              </div>
+            </div>
+            <div class="field mt-10">
+              <label for="pm-website">Site (ou link na bio)</label>
+              <input id="pm-website" type="text" placeholder="https://..." />
+            </div>
+            <div class="field mt-10">
+              <label for="pm-address">Endereço</label>
+              <input id="pm-address" type="text" />
+            </div>
+          </div>
+
+          <div class="section-box">
+            <h3>Google Meu Negócio (Ask Maps / Gemini — R$ 350)</h3>
+            <div class="grid-3">
+              <div class="field">
+                <label for="pm-rating">Nota (0–5)</label>
+                <input id="pm-rating" type="number" step="0.1" min="0" max="5" placeholder="Ex.: 4.3" />
+              </div>
+              <div class="field">
+                <label for="pm-reviews">Avaliações</label>
+                <input id="pm-reviews" type="number" min="0" placeholder="Ex.: 18" />
+              </div>
+              <div class="field">
+                <label for="pm-photos">Fotos</label>
+                <input id="pm-photos" type="number" min="0" placeholder="Ex.: 4" />
+              </div>
+            </div>
+            <div class="field mt-10">
+              <label for="pm-hours">Horários cadastrados</label>
+              <input id="pm-hours" type="text" placeholder="Ex.: Seg-Sex 09:00-18:00" />
+            </div>
+            <div class="field mt-10">
+              <label for="pm-description">Descrição no perfil</label>
+              <textarea id="pm-description" rows="2" placeholder="Descrição atual no Google Meu Negócio..."></textarea>
+            </div>
+            <div id="pm-gbp-checklist" class="checklist mt-10"></div>
+          </div>
+
+          <div class="section-box">
+            <h3>Instagram (Verificação manual)</h3>
+            <div class="grid-3">
+              <div class="field">
+                <label for="pm-ig-handle">@Instagram</label>
+                <input id="pm-ig-handle" type="text" placeholder="@empresa" />
+              </div>
+              <div class="field">
+                <label for="pm-ig-bio">Bio fraca?</label>
+                <select id="pm-ig-bio">
+                  <option value="unknown">Não verificado</option>
+                  <option value="yes">Sim — Bio fraca</option>
+                  <option value="no">Não — Bio boa</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="pm-ig-active">Ativo c/ consistência?</label>
+                <select id="pm-ig-active">
+                  <option value="unknown">Não verificado</option>
+                  <option value="no">Não — Irregular/inativo</option>
+                  <option value="yes">Sim — Ativo</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-box">
+            <h3>Notas Gerais</h3>
+            <textarea id="pm-notes" rows="3" placeholder="Anotações sobre o decisor, objeções, detalhes da oferta..."></textarea>
+          </div>
+        </div>
+
+        <div class="modal-col">
+          <div class="section-box pitch-box">
+            <div class="row-between">
+              <h3>Rascunho de 1º Contato (copiar)</h3>
+              <button type="button" class="btn btn-secondary btn-xs" id="pm-copy-pitch">Copiar texto</button>
+            </div>
+            <p class="muted small">Sugestão automática com base nos sinais deste negócio (nenhuma mensagem é enviada automaticamente).</p>
+            <textarea id="pm-pitch" rows="7" readonly></textarea>
+          </div>
+
+          <div class="section-box">
+            <h3>Histórico de Contatos</h3>
+            <form id="pm-history-form" class="history-form">
+              <select id="pm-hist-channel">
+                <option value="whatsapp">WhatsApp</option>
+                <option value="instagram">Instagram Direct</option>
+                <option value="email">E-mail</option>
+                <option value="ligacao">Ligação</option>
+                <option value="reuniao">Reunião</option>
+                <option value="nota">Nota interna</option>
+              </select>
+              <input id="pm-hist-summary" type="text" placeholder="Ex.: Enviei diagnóstico do Ask Maps no WhatsApp" required />
+              <button type="submit" class="btn btn-primary btn-sm">Registrar</button>
+            </form>
+            <div id="pm-history-list" class="history-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger-outline" id="pm-delete">Excluir prospect</button>
+        <div class="row-actions">
+          <button type="button" class="btn btn-secondary" id="pm-cancel">Fechar</button>
+          <button type="button" class="btn btn-primary" id="pm-save">Salvar alterações</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CADASTRAR EMPRESA MANUAL -->
+  <div id="manual-modal" class="modal-backdrop hidden">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2>Cadastrar Empresa Manual</h2>
+        <button class="icon-btn" id="mm-close">✕</button>
+      </div>
+      <form id="manual-form" class="modal-body">
+        <div class="field">
+          <label for="mm-name">Nome da empresa *</label>
+          <input id="mm-name" type="text" required placeholder="Ex.: Clínica Odonto Sorriso" />
+        </div>
+        <div class="grid-2 mt-10">
+          <div class="field">
+            <label for="mm-region">Região</label>
+            <input id="mm-region" type="text" placeholder="São José dos Campos, SP" />
+          </div>
+          <div class="field">
+            <label for="mm-category">Categoria / Nicho</label>
+            <input id="mm-category" type="text" placeholder="Dentista" />
+          </div>
+        </div>
+        <div class="grid-2 mt-10">
+          <div class="field">
+            <label for="mm-phone">Telefone / WhatsApp</label>
+            <input id="mm-phone" type="text" placeholder="(12) 99999-9999" />
+          </div>
+          <div class="field">
+            <label for="mm-instagram">@Instagram</label>
+            <input id="mm-instagram" type="text" placeholder="@clinicasorriso" />
+          </div>
+        </div>
+        <div class="field mt-10">
+          <label for="mm-website">Site (deixe vazio se não tiver)</label>
+          <input id="mm-website" type="text" placeholder="https://..." />
+        </div>
+        <div class="field mt-10">
+          <label for="mm-dest">Destino</label>
+          <select id="mm-dest">
+            <option value="review">Enviar para Fila de Revisão</option>
+            <option value="approved">Aprovar direto → Etapa 1 (Primeiro contato)</option>
+          </select>
+        </div>
+        <div class="modal-footer-inline mt-16">
+          <button type="button" class="btn btn-secondary" id="mm-cancel">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar empresa</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

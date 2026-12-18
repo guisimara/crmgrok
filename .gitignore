@@ -1,0 +1,10 @@
+# Dependências
+node_modules/
+
+# Segredos locais
+.env
+.env.*
+
+# Dados de execução do CRM (prospects, notas, histórico, chaves de API)
+data/**
+!data/.gitkeep
