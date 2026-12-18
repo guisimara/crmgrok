@@ -85,10 +85,25 @@ function followUpStatus(ymd) {
   return { kind: "future", label: "Follow-up: " + formatDateBr(ymd), cls: "badge-gray" };
 }
 
-function scoreClass(score) {
+function websiteStatusOf(p) {
+  const status = p?.websiteStatus || p?.websiteType;
+  if (["unverified", "none", "social_or_linktree", "website"].includes(status)) return status;
+  if (p?.hasWebsite) return "website";
+  return "unverified";
+}
+
+function scoreClass(score, lowInformation) {
+  if (lowInformation && score < 35) return "score-unknown";
   if (score >= 60) return "score-high";
   if (score >= 35) return "score-med";
   return "score-low";
+}
+
+function scoreTitle(p) {
+  const base = "Score só com deficiência confirmada. Itens não verificados não somam pontos.";
+  if (p.lowInformation) return "Pouca informação verificada. " + base;
+  if (!p.opportunityScore) return "Nenhuma deficiência confirmada. " + base;
+  return base;
 }
 
 function instagramSearchUrl(p) {
@@ -165,37 +180,50 @@ function renderSidebarStats() {
 }
 
 function renderWebsiteBadge(p) {
-  if (!p.hasWebsite || p.websiteType === "none") {
-    return '<span class="badge badge-red">Sem site</span>';
-  }
-  if (p.websiteType === "social_or_linktree") {
-    return '<span class="badge badge-amber">Só Linktree / Social</span>';
-  }
+  const status = websiteStatusOf(p);
+  if (status === "unverified") return '<span class="badge badge-gray">Site não verificado</span>';
+  if (status === "none") return '<span class="badge badge-red">Sem site</span>';
+  if (status === "social_or_linktree") return '<span class="badge badge-amber">Só Linktree / Social</span>';
   return '<span class="badge badge-green">Tem site</span>';
 }
 
 function renderGbpBadges(p) {
   const gbp = p.gbp || {};
   const parts = [];
-  if (gbp.rating !== null && gbp.rating !== undefined) {
-    parts.push(`<span class="badge badge-blue">★ ${esc(gbp.rating)} (${esc(gbp.reviewCount ?? 0)})</span>`);
+  if (gbp.rating !== null && gbp.rating !== undefined && gbp.rating !== "") {
+    const reviews = gbp.reviewCount === null || gbp.reviewCount === undefined || gbp.reviewCount === ""
+      ? "avaliações não verificadas"
+      : esc(gbp.reviewCount);
+    parts.push(`<span class="badge badge-blue">★ ${esc(gbp.rating)} (${reviews})</span>`);
   }
-  if (gbp.photoCount !== null && gbp.photoCount !== undefined) {
-    parts.push(`<span class="badge badge-gray">📷 ${esc(gbp.photoCount)} fotos</span>`);
+  if (gbp.photoStatus === "few") {
+    parts.push('<span class="badge badge-amber">Poucas fotos</span>');
+  } else if (gbp.photoStatus === "ok" && gbp.photoCount !== null && gbp.photoCount !== undefined) {
+    const label = gbp.photoCountCapped ? `pelo menos ${gbp.photoCount} fotos` : `${gbp.photoCount} fotos`;
+    parts.push(`<span class="badge badge-gray">📷 ${esc(label)}</span>`);
   }
-  if (!gbp.openingHours) {
-    parts.push('<span class="badge badge-amber">Sem horário</span>');
-  }
-  if (!gbp.description) {
-    parts.push('<span class="badge badge-gray">Sem descrição</span>');
-  }
-  if (p.instagram?.weakBio === "yes") {
-    parts.push('<span class="badge badge-purple">Bio fraca</span>');
-  }
-  if (p.instagram?.consistentActivity === "no") {
-    parts.push('<span class="badge badge-purple">IG inativo</span>');
-  }
+  if (gbp.hoursStatus === "absent") parts.push('<span class="badge badge-amber">Sem horário</span>');
+  if (gbp.descriptionStatus === "absent") parts.push('<span class="badge badge-gray">Sem descrição</span>');
+  if (p.instagram?.weakBio === "yes") parts.push('<span class="badge badge-purple">Bio fraca</span>');
+  if (p.instagram?.consistentActivity === "no") parts.push('<span class="badge badge-purple">IG inativo</span>');
   return parts.join("");
+}
+
+function renderUnverifiedLine(p) {
+  const items = p.unverifiedItems || [];
+  if (!items.length) return "";
+  const note = p.lowInformation ? "Pouca informação verificada. " : "";
+  return `<div class="unverified-line">${esc(note)}Não verificado: ${esc(items.join(", "))}</div>`;
+}
+
+function renderOfferHints(p) {
+  const hints = p.offerHints || [];
+  if (!hints.length) return "";
+  return `<div class="offer-hint">${hints.map((hint) => esc(hint)).join(" ")}</div>`;
+}
+
+function renderScorePill(p) {
+  return `<span class="score-pill ${scoreClass(p.opportunityScore, p.lowInformation)}" title="${esc(scoreTitle(p))}">Score ${esc(p.opportunityScore ?? 0)}</span>`;
 }
 
 /* ==================== ABA 1: BUSCA ==================== */
@@ -205,9 +233,11 @@ function getFilteredSearchResults() {
   const textF = document.getElementById("sf-text").value.trim().toLowerCase();
 
   return state.searchResults.filter((p) => {
-    if (siteF !== "all" && p.websiteType !== siteF) return false;
-    if (gmnF === "no_hours" && p.gbp?.openingHours) return false;
-    if (gmnF === "no_desc" && p.gbp?.description) return false;
+    if (siteF !== "all" && websiteStatusOf(p) !== siteF) return false;
+    if (gmnF === "no_hours" && p.gbp?.hoursStatus !== "absent") return false;
+    if (gmnF === "hours_unverified" && (p.gbp?.hoursStatus || "unverified") !== "unverified") return false;
+    if (gmnF === "no_desc" && p.gbp?.descriptionStatus !== "absent") return false;
+    if (gmnF === "desc_unverified" && (p.gbp?.descriptionStatus || "unverified") !== "unverified") return false;
     if (gmnF === "high_score" && p.opportunityScore < 50) return false;
     if (textF) {
       const hay = (p.name + " " + p.category + " " + p.address).toLowerCase();
@@ -243,8 +273,14 @@ function renderSearchSection() {
   const filtered = getFilteredSearchResults();
   document.getElementById("search-meta-title").textContent =
     `${filtered.length} de ${state.searchResults.length} empresas exibidas`;
-  document.getElementById("search-meta-source").textContent =
-    `Fonte: ${state.searchMeta.sourceNote} · Região: ${state.searchMeta.geo?.displayName || ""}`;
+  const metaBits = [
+    `${state.searchResults.length} resultados`,
+    `Fonte: ${state.searchMeta.sourceNote || "não informada"}`,
+    state.searchMeta.geo?.displayName ? `Região: ${state.searchMeta.geo.displayName}` : "",
+    state.searchMeta.limitNote || ""
+  ];
+  if (state.searchMeta.limitReached) metaBits.push("limite desta fonte atingido");
+  document.getElementById("search-meta-source").textContent = metaBits.filter(Boolean).join(" · ");
 
   const listEl = document.getElementById("search-results-list");
   if (filtered.length === 0) {
@@ -261,7 +297,7 @@ function renderSearchSection() {
             <div class="result-name">${esc(p.name)}</div>
             <div class="muted small">${esc(p.category || "Negócio local")}</div>
           </div>
-          <span class="score-pill ${scoreClass(p.opportunityScore)}" title="Score de oportunidade para GMN + Site">Score ${p.opportunityScore}</span>
+          ${renderScorePill(p)}
         </div>
 
         <div class="result-meta">
@@ -274,6 +310,8 @@ function renderSearchSection() {
           ${renderWebsiteBadge(p)}
           ${renderGbpBadges(p)}
         </div>
+        ${renderUnverifiedLine(p)}
+        ${renderOfferHints(p)}
 
         <div class="result-actions">
           <div class="ext-links">
@@ -309,7 +347,7 @@ function renderReviewSection() {
 
   const sourceList = state.reviewMode === "review" ? pending : rejected;
   const filtered = sourceList.filter((p) => {
-    if (siteF !== "all" && p.websiteType !== siteF) return false;
+    if (siteF !== "all" && websiteStatusOf(p) !== siteF) return false;
     if (bioF !== "all" && (p.instagram?.weakBio || "unknown") !== bioF) return false;
     if (igF !== "all" && (p.instagram?.consistentActivity || "unknown") !== igF) return false;
     if (textF) {
@@ -345,7 +383,7 @@ function renderReviewSection() {
               <div class="result-name">${esc(p.name)}</div>
               <div class="muted small">${esc(p.category || "Negócio local")} · ${esc(p.region || "")}</div>
             </div>
-            <span class="score-pill ${scoreClass(p.opportunityScore)}">Score ${p.opportunityScore}</span>
+            ${renderScorePill(p)}
           </div>
           <div class="result-meta mt-10">
             <div>📍 ${esc(p.address || "Endereço não informado")}</div>
@@ -356,6 +394,8 @@ function renderReviewSection() {
             ${renderWebsiteBadge(p)}
             ${renderGbpBadges(p)}
           </div>
+          ${renderUnverifiedLine(p)}
+          ${renderOfferHints(p)}
           <div class="ext-links mt-10">
             <a class="ext-link" href="${esc(p.googleMapsUrl)}" target="_blank" rel="noopener">Abrir Google Maps ↗</a>
             <a class="ext-link" href="${esc(instagramSearchUrl(p))}" target="_blank" rel="noopener">Buscar no Instagram ↗</a>
@@ -424,7 +464,7 @@ function getFilteredCrmProspects() {
   return state.prospects.filter((p) => {
     if (p.status !== "approved") return false;
     if (offerF !== "all" && !(p.offers || []).includes(offerF)) return false;
-    if (siteF !== "all" && p.websiteType !== siteF) return false;
+    if (siteF !== "all" && websiteStatusOf(p) !== siteF) return false;
     if (followF === "due" && (!p.nextFollowUpDate || p.nextFollowUpDate > today)) return false;
     if (followF === "scheduled" && !p.nextFollowUpDate) return false;
     if (followF === "none" && p.nextFollowUpDate) return false;
@@ -469,7 +509,7 @@ function renderCrmSection() {
                   <div class="kanban-card-sub">${esc(p.category || "Negócio local")} · ${esc(p.region || "")}</div>
                   <div class="badges-row">
                     ${(p.offers || []).map((o) => `<span class="badge badge-blue">${OFFER_LABELS[o] || o}</span>`).join("")}
-                    ${!p.hasWebsite ? '<span class="badge badge-red">Sem site</span>' : ""}
+                    ${renderWebsiteBadge(p)}
                     ${p.instagram?.weakBio === "yes" ? '<span class="badge badge-purple">Bio fraca</span>' : ""}
                     ${fu ? `<span class="badge ${fu.cls}">${esc(fu.label)}</span>` : ""}
                   </div>
@@ -609,13 +649,14 @@ function renderSettingsSection() {
 /* ==================== MODAL DETALHE PROSPECT ==================== */
 function buildPitchDraft(p) {
   const gaps = [];
-  if (!p.hasWebsite || p.websiteType === "none") {
-    gaps.push("não encontrei um site próprio linkado no perfil");
-  } else if (p.websiteType === "social_or_linktree") {
-    gaps.push("o link atual aponta só para rede social/Linktree em vez de um site próprio");
+  const site = websiteStatusOf(p);
+  if (site === "none") {
+    gaps.push("não há um site próprio");
+  } else if (site === "social_or_linktree") {
+    gaps.push("o link atual aponta só para rede social ou Linktree em vez de um site próprio");
   }
-  if (!p.gbp?.openingHours) gaps.push("os horários de funcionamento não estão completos");
-  if (!p.gbp?.description) gaps.push("falta uma descrição otimizada com palavras-chave do seu serviço");
+  if (p.gbp?.hoursStatus === "absent") gaps.push("os horários de funcionamento não estão cadastrados");
+  if (p.gbp?.descriptionStatus === "absent") gaps.push("falta uma descrição otimizada com palavras-chave do serviço");
   if (p.instagram?.weakBio === "yes") gaps.push("a bio do Instagram pode converter muito mais");
 
   const gapText = gaps.length > 0
@@ -629,17 +670,49 @@ Recentemente o Google lançou o "Ask Maps" com o Gemini, que passou a recomendar
 Faço um pacote pontual de otimização completa do Google Meu Negócio (R$ 350) — e, se fizer sentido, já conecto com um site rápido para captar clientes direto no WhatsApp. Posso te mandar um print rápido com os 3 ajustes que fariam diferença pra vocês?`;
 }
 
+function checklistRow(stateName, label) {
+  const cls = stateName === "ok" ? "check-ok" : stateName === "miss" ? "check-miss" : "check-unknown";
+  const icon = stateName === "ok" ? "✓" : stateName === "miss" ? "•" : "–";
+  const suffix = stateName === "unverified" ? " — não verificado" : "";
+  return `<div class="check-item ${cls}">${icon} ${esc(label + suffix)}</div>`;
+}
+
 function renderGbpChecklist(p) {
-  const items = [
-    { ok: p.hasWebsite && p.websiteType === "website", label: "Site próprio conectado ao perfil" },
-    { ok: Boolean(p.gbp?.openingHours), label: "Horários de funcionamento preenchidos" },
-    { ok: Boolean(p.gbp?.description), label: "Descrição otimizada para buscas e Ask Maps (Gemini)" },
-    { ok: p.gbp?.photoCount !== null && p.gbp?.photoCount !== undefined && Number(p.gbp.photoCount) >= 5, label: "Pelo menos 5 fotos atualizadas no perfil" },
-    { ok: p.gbp?.reviewCount !== null && p.gbp?.reviewCount !== undefined && Number(p.gbp.reviewCount) >= 15, label: "Base consistente de avaliações (15+)" }
-  ];
-  return items.map((it) =>
-    `<div class="check-item ${it.ok ? "check-ok" : "check-miss"}">${it.ok ? "✓" : "•"} ${esc(it.label)}</div>`
-  ).join("");
+  const gbp = p.gbp || {};
+  const site = websiteStatusOf(p);
+  const siteState = site === "website" ? "ok" : site === "unverified" ? "unverified" : "miss";
+  const siteLabel = site === "none"
+    ? "Sem site próprio (confirmado)"
+    : site === "social_or_linktree"
+      ? "Só rede social ou Linktree"
+      : "Site próprio conectado ao perfil";
+  const hoursState = gbp.hoursStatus === "present" ? "ok" : gbp.hoursStatus === "absent" ? "miss" : "unverified";
+  const descState = gbp.descriptionStatus === "present" ? "ok" : gbp.descriptionStatus === "absent" ? "miss" : "unverified";
+  let photoState = "unverified";
+  let photoLabel = "Pelo menos 5 fotos no perfil";
+  if (gbp.photoStatus === "ok") {
+    photoState = "ok";
+    photoLabel = gbp.photoCountCapped
+      ? `Pelo menos ${gbp.photoCount} fotos (a busca traz no máximo 10)`
+      : "Pelo menos 5 fotos no perfil";
+  } else if (gbp.photoStatus === "few") {
+    photoState = "miss";
+    photoLabel = Number(gbp.photoCount) === 0 ? "Sem fotos no perfil (confirmado)" : "Poucas fotos no perfil (confirmado)";
+  }
+  const reviewState = gbp.reviewCount === null || gbp.reviewCount === undefined || gbp.reviewCount === ""
+    ? "unverified"
+    : (Number(gbp.reviewCount) >= 15 ? "ok" : "miss");
+  const ratingState = gbp.rating === null || gbp.rating === undefined || gbp.rating === ""
+    ? "unverified"
+    : (Number(gbp.rating) >= 4.4 ? "ok" : "miss");
+  return [
+    checklistRow(siteState, siteLabel),
+    checklistRow(hoursState, hoursState === "miss" ? "Sem horários cadastrados (confirmado)" : "Horários de funcionamento preenchidos"),
+    checklistRow(descState, descState === "miss" ? "Sem descrição otimizada (confirmado)" : "Descrição otimizada para buscas e Ask Maps (Gemini)"),
+    checklistRow(photoState, photoLabel),
+    checklistRow(reviewState, reviewState === "miss" ? "Poucas avaliações no Google" : "Base consistente de avaliações (15+)"),
+    checklistRow(ratingState, ratingState === "miss" ? "Nota abaixo de 4,4 no Google" : "Nota a partir de 4,4")
+  ].join("");
 }
 
 function openProspectModal(id) {
@@ -649,9 +722,21 @@ function openProspectModal(id) {
 
   document.getElementById("pm-name").textContent = p.name;
   const sc = document.getElementById("pm-score");
-  sc.textContent = "Score " + p.opportunityScore;
-  sc.className = "score-pill " + scoreClass(p.opportunityScore);
+  sc.textContent = "Score " + (p.opportunityScore ?? 0);
+  sc.className = "score-pill " + scoreClass(p.opportunityScore, p.lowInformation);
+  sc.title = scoreTitle(p);
   document.getElementById("pm-subtitle").textContent = [p.category, p.region].filter(Boolean).join(" · ");
+  document.getElementById("pm-score-note").textContent = p.lowInformation
+    ? "Pouca informação verificada — o score não sobe por dado que a busca não trouxe."
+    : ((p.opportunityScore || 0) > 0 ? "O score soma só deficiência confirmada." : "Nenhuma deficiência confirmada.");
+  const reasons = p.opportunityReasons || [];
+  const unverified = p.unverifiedItems || [];
+  const hints = p.offerHints || [];
+  document.getElementById("pm-reasons").innerHTML = `
+    <div><strong>Deficiências confirmadas:</strong> ${reasons.length ? esc(reasons.join(" · ")) : "nenhuma"}</div>
+    <div><strong>Não verificado:</strong> ${unverified.length ? esc(unverified.join(", ")) : "nenhum item"}</div>
+    ${hints.length ? `<div class="offer-hint">${hints.map((hint) => esc(hint)).join(" ")}</div>` : ""}
+  `;
 
   document.getElementById("pm-links").innerHTML = `
     <a class="ext-link" href="${esc(p.googleMapsUrl)}" target="_blank" rel="noopener">Abrir no Google Maps ↗</a>
@@ -668,12 +753,16 @@ function openProspectModal(id) {
   document.getElementById("pm-value").value = p.estimatedValue ?? 350;
   document.getElementById("pm-phone").value = p.phone || "";
   document.getElementById("pm-email").value = p.email || "";
+  document.getElementById("pm-website-status").value = websiteStatusOf(p);
   document.getElementById("pm-website").value = p.website || "";
   document.getElementById("pm-address").value = p.address || "";
 
   document.getElementById("pm-rating").value = p.gbp?.rating ?? "";
   document.getElementById("pm-reviews").value = p.gbp?.reviewCount ?? "";
-  document.getElementById("pm-photos").value = p.gbp?.photoCount ?? "";
+  document.getElementById("pm-photos").value = p.gbp?.photoStatus === "unverified" ? "" : (p.gbp?.photoCount ?? "");
+  document.getElementById("pm-photos-status").value = p.gbp?.photoStatus === "few" ? "few" : (p.gbp?.photoStatus === "ok" ? "count" : "unverified");
+  document.getElementById("pm-hours-status").value = p.gbp?.hoursStatus || "unverified";
+  document.getElementById("pm-description-status").value = p.gbp?.descriptionStatus || "unverified";
   document.getElementById("pm-hours").value = p.gbp?.openingHours || "";
   document.getElementById("pm-description").value = p.gbp?.description || "";
 
@@ -758,9 +847,17 @@ document.getElementById("search-form").addEventListener("submit", async (e) => {
       body: JSON.stringify({ region, niche, radiusKm, source })
     });
     state.searchResults = res.results || [];
-    state.searchMeta = { geo: res.geo, sourceNote: res.sourceNote };
+    state.searchMeta = {
+      geo: res.geo,
+      sourceNote: res.sourceNote,
+      resultCount: res.resultCount,
+      resultLimit: res.resultLimit,
+      limitReached: res.limitReached,
+      limitNote: res.limitNote
+    };
     await loadState();
-    showToast(`${state.searchResults.length} empresas encontradas!`, "success");
+    const limitBit = res.limitReached ? " Limite da fonte atingido." : "";
+    showToast(`${state.searchResults.length} resultados · ${res.sourceNote || "fonte não informada"}.${limitBit}`, "success");
   } catch (err) {
     showToast(err.message, "error");
   } finally {
@@ -980,6 +1077,26 @@ document.getElementById("crm-list-view").addEventListener("change", async (e) =>
 });
 
 // Modal Detalhe do Prospect
+document.getElementById("pm-website-status").addEventListener("change", () => {
+  const value = document.getElementById("pm-website-status").value;
+  if (value === "none" || value === "unverified") document.getElementById("pm-website").value = "";
+});
+document.getElementById("pm-hours-status").addEventListener("change", () => {
+  if (document.getElementById("pm-hours-status").value === "absent") document.getElementById("pm-hours").value = "";
+});
+document.getElementById("pm-description-status").addEventListener("change", () => {
+  if (document.getElementById("pm-description-status").value === "absent") document.getElementById("pm-description").value = "";
+});
+document.getElementById("pm-hours").addEventListener("input", () => {
+  if (document.getElementById("pm-hours").value.trim()) document.getElementById("pm-hours-status").value = "present";
+});
+document.getElementById("pm-description").addEventListener("input", () => {
+  if (document.getElementById("pm-description").value.trim()) document.getElementById("pm-description-status").value = "present";
+});
+document.getElementById("pm-photos").addEventListener("input", () => {
+  if (document.getElementById("pm-photos").value !== "") document.getElementById("pm-photos-status").value = "count";
+});
+
 document.getElementById("pm-close").addEventListener("click", closeProspectModal);
 document.getElementById("pm-cancel").addEventListener("click", closeProspectModal);
 
@@ -1008,14 +1125,18 @@ document.getElementById("pm-save").addEventListener("click", async () => {
     phone: document.getElementById("pm-phone").value,
     email: document.getElementById("pm-email").value,
     website: document.getElementById("pm-website").value,
+    websiteStatus: document.getElementById("pm-website-status").value,
     address: document.getElementById("pm-address").value,
     notes: document.getElementById("pm-notes").value,
     gbp: {
       rating: document.getElementById("pm-rating").value,
       reviewCount: document.getElementById("pm-reviews").value,
       photoCount: document.getElementById("pm-photos").value,
+      photoStatus: document.getElementById("pm-photos-status").value,
       openingHours: document.getElementById("pm-hours").value,
-      description: document.getElementById("pm-description").value
+      hoursStatus: document.getElementById("pm-hours-status").value,
+      description: document.getElementById("pm-description").value,
+      descriptionStatus: document.getElementById("pm-description-status").value
     },
     instagram: {
       handle: document.getElementById("pm-ig-handle").value,
@@ -1096,6 +1217,7 @@ document.getElementById("manual-form").addEventListener("submit", async (e) => {
     category: document.getElementById("mm-category").value.trim(),
     phone: document.getElementById("mm-phone").value.trim(),
     website: document.getElementById("mm-website").value.trim(),
+    websiteStatus: document.getElementById("mm-website-status").value,
     instagram: { handle: document.getElementById("mm-instagram").value.trim() },
     status: document.getElementById("mm-dest").value
   };
@@ -1222,6 +1344,7 @@ loadState()
     if (params.get("autorun") === "1") {
       if (params.get("region")) document.getElementById("search-region").value = params.get("region");
       if (params.get("niche") !== null) document.getElementById("search-niche").value = params.get("niche");
+      if (params.get("radius")) document.getElementById("search-radius").value = params.get("radius");
       document.getElementById("search-form").requestSubmit();
     }
   })

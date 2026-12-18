@@ -62,7 +62,7 @@
         <header class="page-header">
           <div>
             <h1>Buscar Empresas</h1>
-            <p class="subtitle">Encontre negócios locais por região ou região + nicho e identifique oportunidades de Otimização GMN (R$ 350), Site e Biosite.</p>
+            <p class="subtitle">Encontre negócios locais por região ou região + nicho. O score só sobe com deficiência confirmada — o que a busca não trouxe fica como não verificado.</p>
           </div>
           <button class="btn btn-secondary" id="btn-open-manual">+ Cadastrar empresa manual</button>
         </header>
@@ -135,14 +135,17 @@
             <div class="toolbar-filters">
               <select id="sf-website">
                 <option value="all">Site: Todos</option>
-                <option value="none">Sem site</option>
+                <option value="unverified">Site não verificado</option>
+                <option value="none">Sem site (confirmado)</option>
                 <option value="social_or_linktree">Só Linktree / Rede social</option>
                 <option value="website">Com site próprio</option>
               </select>
               <select id="sf-gmn">
                 <option value="all">GMN: Todos os sinais</option>
-                <option value="no_hours">Sem horário cadastrado</option>
-                <option value="no_desc">Sem descrição</option>
+                <option value="no_hours">Sem horário (confirmado)</option>
+                <option value="hours_unverified">Horário não verificado</option>
+                <option value="no_desc">Sem descrição (confirmada)</option>
+                <option value="desc_unverified">Descrição não verificada</option>
                 <option value="high_score">Alta oportunidade (score ≥ 50)</option>
               </select>
               <input id="sf-text" type="text" placeholder="Filtrar por nome ou endereço..." />
@@ -156,7 +159,7 @@
         <div id="search-empty-state" class="card empty-state">
           <div class="empty-icon">🗺️</div>
           <h3>Pronto para garimpar novas oportunidades</h3>
-          <p>Digite uma região (ex.: <strong>São José dos Campos, SP</strong>) e opcionalmente um nicho para listar empresas reais. Você pode filtrar quem está sem site ou com sinais fracos no Google Meu Negócio e enviar para a Fila de Revisão.</p>
+          <p>Digite uma região (ex.: <strong>São José dos Campos, SP</strong>) e opcionalmente um nicho. A busca mostra quantos resultados vieram e qual fonte foi usada. Site, horário, descrição, fotos, nota e avaliações que não vierem na fonte ficam como não verificado e não aumentam o score.</p>
           <div id="recent-searches" class="recent-searches"></div>
         </div>
       </section>
@@ -184,7 +187,8 @@
         <div class="card filter-bar">
           <select id="rf-website">
             <option value="all">Site: Todos</option>
-            <option value="none">Sem site</option>
+            <option value="unverified">Site não verificado</option>
+            <option value="none">Sem site (confirmado)</option>
             <option value="social_or_linktree">Só Linktree / Rede social</option>
             <option value="website">Com site próprio</option>
           </select>
@@ -237,7 +241,8 @@
           </select>
           <select id="cf-website">
             <option value="all">Site: Todos</option>
-            <option value="none">Sem site</option>
+            <option value="unverified">Site não verificado</option>
+            <option value="none">Sem site (confirmado)</option>
             <option value="social_or_linktree">Só Linktree / Social</option>
             <option value="website">Com site</option>
           </select>
@@ -276,7 +281,7 @@
               <div class="source-box active-source">
                 <div>
                   <strong>OpenStreetMap (Overpass + Nominatim)</strong>
-                  <p class="muted">Gratuito e ativo por padrão. Não exige chave de API. Retorna empresas reais com nome, categoria, endereço, telefone, horários, descrição e site/Instagram quando cadastrados.</p>
+                  <p class="muted">Gratuito e ativo por padrão. Não exige chave de API. Traz nome, categoria, endereço e telefone. Site, horários, descrição e fotos só contam no score quando a fonte informa o dado ou quando você confirma a ausência.</p>
                 </div>
                 <span class="badge badge-green">Ativo</span>
               </div>
@@ -338,6 +343,8 @@
             <span class="score-pill" id="pm-score">Score 0</span>
           </div>
           <div class="muted" id="pm-subtitle"></div>
+          <div id="pm-score-note" class="score-note"></div>
+          <div id="pm-reasons" class="score-reasons"></div>
         </div>
         <button class="icon-btn" id="pm-close" title="Fechar">✕</button>
       </div>
@@ -385,8 +392,18 @@
               </div>
             </div>
             <div class="field mt-10">
+              <label for="pm-website-status">Situação do site</label>
+              <select id="pm-website-status">
+                <option value="unverified">Não verificado</option>
+                <option value="none">Confirmado: não tem site</option>
+                <option value="social_or_linktree">Só rede social ou Linktree</option>
+                <option value="website">Tem site próprio</option>
+              </select>
+            </div>
+            <div class="field mt-10">
               <label for="pm-website">Site (ou link na bio)</label>
               <input id="pm-website" type="text" placeholder="https://..." />
+              <small class="muted">Se o campo estiver vazio, escolha “Confirmado: não tem site” para essa ausência contar no score.</small>
             </div>
             <div class="field mt-10">
               <label for="pm-address">Endereço</label>
@@ -407,7 +424,33 @@
               </div>
               <div class="field">
                 <label for="pm-photos">Fotos</label>
-                <input id="pm-photos" type="number" min="0" placeholder="Ex.: 4" />
+                <input id="pm-photos" type="number" min="0" placeholder="vazio = não verificado" />
+              </div>
+            </div>
+            <div class="field mt-10">
+              <label for="pm-photos-status">Situação das fotos</label>
+              <select id="pm-photos-status">
+                <option value="unverified">Não verificado</option>
+                <option value="few">Confirmado: sem fotos ou menos de 5</option>
+                <option value="count">Usar a quantidade informada</option>
+              </select>
+            </div>
+            <div class="grid-2 mt-10">
+              <div class="field">
+                <label for="pm-hours-status">Situação dos horários</label>
+                <select id="pm-hours-status">
+                  <option value="unverified">Não verificado</option>
+                  <option value="absent">Confirmado: sem horários</option>
+                  <option value="present">Horários informados</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="pm-description-status">Situação da descrição</label>
+                <select id="pm-description-status">
+                  <option value="unverified">Não verificado</option>
+                  <option value="absent">Confirmado: sem descrição</option>
+                  <option value="present">Descrição informada</option>
+                </select>
               </div>
             </div>
             <div class="field mt-10">
@@ -418,6 +461,7 @@
               <label for="pm-description">Descrição no perfil</label>
               <textarea id="pm-description" rows="2" placeholder="Descrição atual no Google Meu Negócio..."></textarea>
             </div>
+            <p class="muted small mt-10">Só a opção “Confirmado” soma pontos. “Não verificado” aparece na ficha e não aumenta o score.</p>
             <div id="pm-gbp-checklist" class="checklist mt-10"></div>
           </div>
 
@@ -525,7 +569,15 @@
           </div>
         </div>
         <div class="field mt-10">
-          <label for="mm-website">Site (deixe vazio se não tiver)</label>
+          <label for="mm-website-status">Situação do site</label>
+          <select id="mm-website-status">
+            <option value="unverified">Não verificado</option>
+            <option value="none">Confirmado: não tem site</option>
+            <option value="social_or_linktree">Só rede social ou Linktree</option>
+          </select>
+        </div>
+        <div class="field mt-10">
+          <label for="mm-website">Site (se souber)</label>
           <input id="mm-website" type="text" placeholder="https://..." />
         </div>
         <div class="field mt-10">

@@ -1,7 +1,18 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const { loadDb, saveDb, uid, computeGbpScore, normalizeProspect } = require("./lib/db");
+const {
+  loadDb,
+  saveDb,
+  uid,
+  normalizeProspect,
+  recalculateProspect,
+  applyWebsiteChoice,
+  applyGbpChoice,
+  websiteStatusOf,
+  websiteStatusLabel,
+  fieldStatusLabel
+} = require("./lib/db");
 const { searchOpenStreetMap, searchGooglePlaces, classifyWebsite, extractInstagramHandle } = require("./lib/search");
 
 const PORT = Number(process.env.PORT || 3456);
@@ -81,13 +92,19 @@ function buildCsv(db) {
     "Telefone",
     "Site",
     "Tipo Site",
+    "Score",
+    "Motivos do score",
+    "Itens não verificados",
     "Instagram",
     "Bio Fraca",
     "Instagram Ativo",
     "Nota GMN",
     "Avaliações GMN",
     "Fotos GMN",
+    "Situação das fotos",
     "Horários",
+    "Situação dos horários",
+    "Situação da descrição",
     "Ofertas",
     "Valor Estimado (R$)",
     "Próximo Follow-up",
@@ -105,14 +122,22 @@ function buildCsv(db) {
       p.address,
       p.phone,
       p.website,
-      p.websiteType,
+      websiteStatusLabel(websiteStatusOf(p)),
+      p.opportunityScore ?? "",
+      (p.opportunityReasons || []).join(" | "),
+      (p.unverifiedItems || []).join(", "),
       p.instagram?.handle || p.instagram?.url || "",
       p.instagram?.weakBio || "unknown",
       p.instagram?.consistentActivity || "unknown",
-      p.gbp?.rating ?? "",
-      p.gbp?.reviewCount ?? "",
-      p.gbp?.photoCount ?? "",
-      p.gbp?.openingHours || "",
+      p.gbp?.rating ?? "não verificado",
+      p.gbp?.reviewCount ?? "não verificado",
+      p.gbp?.photoStatus === "unverified" || p.gbp?.photoCount === null || p.gbp?.photoCount === undefined
+        ? "não verificado"
+        : (p.gbp?.photoCountCapped ? "pelo menos " + p.gbp.photoCount : p.gbp.photoCount),
+      fieldStatusLabel(p.gbp?.photoStatus, p.gbp?.photoCountCapped ? "pelo menos " + (p.gbp?.photoCount ?? "") : String(p.gbp?.photoCount ?? "")),
+      p.gbp?.hoursStatus === "absent" ? "confirmado: sem horários" : (p.gbp?.openingHours || "não verificado"),
+      fieldStatusLabel(p.gbp?.hoursStatus, p.gbp?.openingHours || ""),
+      fieldStatusLabel(p.gbp?.descriptionStatus, p.gbp?.description || ""),
       (p.offers || []).join(", "),
       p.estimatedValue ?? "",
       p.nextFollowUpDate || "",
@@ -175,14 +200,14 @@ async function handleApi(req, res, pathname) {
         niche,
         radiusKm,
         apiKey: db.settings.googlePlacesApiKey,
-        limit: 20
+        limit: 60
       });
     } else {
       searchRes = await searchOpenStreetMap({
         region,
         niche,
         radiusKm,
-        limit: 40
+        limit: 100
       });
     }
 
@@ -216,6 +241,10 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, {
       geo: searchRes.geo,
       sourceNote: searchRes.sourceNote,
+      resultCount: normalizedResults.length,
+      resultLimit: searchRes.resultLimit ?? null,
+      limitReached: Boolean(searchRes.limitReached),
+      limitNote: searchRes.limitNote || "",
       results: normalizedResults
     });
   }
@@ -271,14 +300,18 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 400, { error: "O nome da empresa é obrigatório." });
     }
     const db = loadDb();
-    const siteInfo = classifyWebsite(body.website || "");
+    const siteInfo = classifyWebsite(body.website || "", { missingMeans: "unverified" });
+    const requestedStatus = body.websiteStatus === "none" || body.websiteStatus === "social_or_linktree"
+      ? body.websiteStatus
+      : siteInfo.websiteStatus;
     const igInfo = extractInstagramHandle(body.instagram?.handle || body.instagram?.url || "", siteInfo.extractedInstagram);
     const p = normalizeProspect({
       ...body,
       source: "manual",
-      website: siteInfo.cleanUrl,
+      website: requestedStatus === "none" ? "" : siteInfo.cleanUrl,
       hasWebsite: siteInfo.hasWebsite,
-      websiteType: siteInfo.websiteType,
+      websiteType: requestedStatus,
+      websiteStatus: requestedStatus,
       instagram: {
         handle: igInfo.handle,
         url: igInfo.url,
@@ -384,11 +417,19 @@ async function handleApi(req, res, pathname) {
       if (body.estimatedValue !== undefined) prospect.estimatedValue = Number(body.estimatedValue) || 0;
       if (Array.isArray(body.offers)) prospect.offers = body.offers;
 
-      if (body.website !== undefined) {
-        const siteInfo = classifyWebsite(body.website);
-        prospect.website = siteInfo.cleanUrl;
-        prospect.hasWebsite = siteInfo.hasWebsite;
-        prospect.websiteType = siteInfo.websiteType;
+      if (body.website !== undefined || body.websiteStatus !== undefined) {
+        applyWebsiteChoice(prospect, {
+          website: body.website !== undefined ? body.website : prospect.website,
+          websiteStatus: body.websiteStatus
+        });
+        prospect.offers = Array.isArray(prospect.offers) ? prospect.offers : [];
+        if (prospect.websiteStatus === "none" && !prospect.offers.includes("site")) {
+          prospect.offers.push("site");
+        }
+        if (prospect.websiteStatus === "social_or_linktree") {
+          if (!prospect.offers.includes("site")) prospect.offers.push("site");
+          if (!prospect.offers.includes("biosite")) prospect.offers.push("biosite");
+        }
       }
 
       if (body.instagram && typeof body.instagram === "object") {
@@ -404,14 +445,7 @@ async function handleApi(req, res, pathname) {
       }
 
       if (body.gbp && typeof body.gbp === "object") {
-        const gbp = { ...(prospect.gbp || {}) };
-        if (body.gbp.rating !== undefined) gbp.rating = body.gbp.rating === "" || body.gbp.rating === null ? null : Number(body.gbp.rating);
-        if (body.gbp.reviewCount !== undefined) gbp.reviewCount = body.gbp.reviewCount === "" || body.gbp.reviewCount === null ? null : Number(body.gbp.reviewCount);
-        if (body.gbp.photoCount !== undefined) gbp.photoCount = body.gbp.photoCount === "" || body.gbp.photoCount === null ? null : Number(body.gbp.photoCount);
-        if (body.gbp.openingHours !== undefined) gbp.openingHours = String(body.gbp.openingHours).trim();
-        if (body.gbp.description !== undefined) gbp.description = String(body.gbp.description).trim();
-        if (Array.isArray(body.gbp.categories)) gbp.categories = body.gbp.categories;
-        prospect.gbp = gbp;
+        prospect.gbp = applyGbpChoice(prospect.gbp || {}, body.gbp);
       }
 
       if (body.stageId !== undefined && body.stageId !== prevStageId) {
@@ -431,9 +465,7 @@ async function handleApi(req, res, pathname) {
         });
       }
 
-      const { score, reasons } = computeGbpScore(prospect);
-      prospect.opportunityScore = score;
-      prospect.opportunityReasons = reasons;
+      recalculateProspect(prospect);
       prospect.updatedAt = new Date().toISOString();
 
       saveDb(db);

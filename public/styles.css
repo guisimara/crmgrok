@@ -323,6 +323,11 @@ textarea { resize: vertical; }
 .score-high { background: #dcfce7; color: #166534; }
 .score-med { background: #fef3c7; color: #92400e; }
 .score-low { background: #f1f5f9; color: #475569; }
+.score-unknown { background: #e2e8f0; color: #334155; box-shadow: inset 0 0 0 1px #94a3b8; }
+.unverified-line { font-size: 12px; color: #64748b; line-height: 1.4; }
+.offer-hint { font-size: 12px; color: #92400e; background: #fffbeb; border-radius: 6px; padding: 6px 8px; }
+.score-note { font-size: 12.5px; color: #475569; margin-top: 4px; }
+.score-reasons { font-size: 12.5px; color: #334155; margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
 
 /* Results Grid */
 .results-grid {
@@ -635,6 +640,7 @@ tr:hover td { background: #f8fafc; }
 .check-item { display: flex; align-items: center; gap: 6px; }
 .check-ok { color: #166534; }
 .check-miss { color: #9a3412; font-weight: 500; }
+.check-unknown { color: #64748b; }
 
 .history-form { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .history-form select { width: 130px; flex-shrink: 0; }

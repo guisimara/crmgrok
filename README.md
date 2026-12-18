@@ -21,10 +21,42 @@ Sistema local para encontrar empresas por região (ou região + nicho), qualific
 - Todos os prospects, etapas do CRM, notas, histórico de contatos e configurações ficam salvos localmente em `data/crm-db.json`.
 - Você também pode exportar em **CSV** ou **JSON** na aba **Configurações**.
 
-## Fontes de dados e limitações
-- **OpenStreetMap (Gratuito, ativo por padrão):** busca empresas reais por região ou região + nicho sem precisar de chave de API. Traz nome, categoria, endereço, telefone, horários, descrição, site e Instagram quando cadastrados no mapa.
-- **Google Places API (Opcional):** configurando sua própria chave da **Google Places API (New)** em *Configurações*, a busca passa a puxar automaticamente **nota, quantidade de avaliações, quantidade de fotos, horários, descrição, link do site e link direto do Google Maps**.
-- **Instagram (Bio fraca e consistência de postagens):** o Instagram exige login para leitura confiável de perfis e frequência de posts; por isso, esses dois filtros são marcados manualmente durante a revisão (com atalho de 1 clique para abrir a busca no Instagram) e ficam salvos no CRM.
+## Score de oportunidade
+
+O score fica entre **0 e 100**. Ele só sobe quando existe uma **deficiência confirmada** — pela fonte, quando ela é confiável para aquele campo, ou por uma marcação manual. Dado que a busca não trouxe aparece como **não verificado** e **não soma pontos**.
+
+Se não houver nenhuma deficiência confirmada, o score pode ser **0**. Quando faltam vários campos, a ficha mostra **Pouca informação verificada**, para o zero não parecer uma oportunidade medida.
+
+Pontos, só com ausência ou fraqueza confirmada:
+
+- Sem site próprio: +32
+- Só rede social ou Linktree: +24
+- Sem horários: +14
+- Sem descrição: +14
+- Sem fotos ou menos de 5: +12
+- Menos de 15 avaliações: +10
+- Nota abaixo de 4,4: +8
+- Bio fraca no Instagram: +12
+- Instagram sem consistência: +10
+
+O OpenStreetMap muitas vezes não envia site, horário, descrição ou fotos. Isso **não prova** que a empresa não tem esses dados — em especial, a ausência de site no OpenStreetMap não prova que a empresa não tem site. Nesses casos a interface mostra **Site não verificado** (e o equivalente para horários, descrição, fotos, avaliações e nota).
+
+No detalhe do prospect, cada um desses campos tem uma opção simples:
+
+- **Não verificado** — não entra no score
+- **Confirmado: não tem site** / **sem horários** / **sem descrição** / **sem fotos ou menos de 5** — passa a contar
+- Ou informe o valor (URL, texto ou quantidade)
+
+A oferta de site só entra como necessidade quando a ausência do site está confirmada, ou quando o link é só rede social/Linktree. Se o site está não verificado, o sistema apenas indica que **vale conferir**.
+
+Prospects já salvos são recalculados ao abrir o sistema. Notas, histórico, etapas e marcações manuais (incluindo bio e consistência do Instagram) são mantidos. Um “sem site” antigo vindo só do OpenStreetMap passa a ser não verificado. Cadastro manual ou Google Places que já registraram a ausência do site continuam confirmados.
+
+## Fontes de dados e limites de resultados
+
+- **OpenStreetMap Overpass (quando responde):** até **100** estabelecimentos no raio pedido, em torno do ponto da cidade (o geocodificador prefere o núcleo urbano, não o centro geométrico do município). A tentativa espera no máximo cerca de 7 segundos para não travar a tela. Se o Overpass não responder, a busca segue no Nominatim.
+- **OpenStreetMap Nominatim (fallback):** no máximo **40** resultados por consulta (limite do serviço público). Com nicho, é uma consulta. **Só por região**, o sistema consulta várias categorias de comércio e serviço (restaurante, padaria, farmácia, supermercado, salão, oficina, clínica, academia, loja, dentista), com cerca de 1 segundo entre cada pedido, e remove duplicatas. A interface mostra quantos resultados vieram, a fonte e se o limite foi atingido.
+- **Google Places API (Opcional):** com a sua chave da **Places API (New)** em *Configurações*, a busca de texto pagina com `nextPageToken` — até **3 páginas de 20**, no máximo **60** resultados. O perfil do Google confirma site e horários quando o campo não vem. A descrição editorial, a nota e as avaliações só contam se o valor vier na resposta. A API devolve no máximo **10 fotos**: quantidade abaixo de 5 só conta como “poucas fotos” quando a lista veio completa (menos que 10). Lista ausente fica como fotos não verificadas, e não vira zero.
+- **Instagram (Bio fraca e consistência de postagens):** o Instagram exige login para leitura confiável de perfis e frequência de posts; por isso, esses dois filtros são marcados manualmente durante a revisão (com atalho de 1 clique para abrir a busca no Instagram) e ficam salvos no CRM. “Não verificado” não aumenta o score.
 
 ## Como clonar e rodar a partir do GitHub
 
